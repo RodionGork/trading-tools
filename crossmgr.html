@@ -26,9 +26,9 @@
 var apiBaseUrl = 'https://api.binance.com/api/v3/';
 
 var coin = location.href.match(/coin=([a-z]+)/i);
-coin = coin ? coin[1].toUpperCase() : 'TON'; 
+coin = coin ? coin[1].toUpperCase() : 'SUI'; 
 var rel = location.href.match(/rel=([a-z]+)/i);
-rel = rel ? rel[1].toUpperCase() : 'SUI';
+rel = rel ? rel[1].toUpperCase() : 'BTC';
 
 var chart = document.getElementById('chart');
 var ctx = chart.getContext('2d');
@@ -83,11 +83,9 @@ function prices(symbols, fn, fne) {
 
 function updateCur() {
   prices([coin, rel], (res) => {
-    var ratio = res[coin] / res[rel];
-    ratio = Number(ratio).toString().substring(0, 5);
-    document.title = ratio;
-    document.getElementById('curprice').innerText =
-      ratio + ' (' + res[coin] + ' / ' + res[rel] + ')';
+    var ratio = res[coin] + ' : ' + res[rel];
+    document.title = res[coin];
+    document.getElementById('curprice').innerText = ratio;
     setTimeout(updateCur, 7001);
   }, () => { console.log('prices err'); setTimeout(updateCur, 7001); });
 }
@@ -117,36 +115,47 @@ function parseHist(d) {
   return d;
 }
 
-function prepareData() {
-  if (hist[coin] === undefined || hist[rel] === undefined) return;
+function prepareLine(which) {
   var r = [];
   var maxR = Number.NEGATIVE_INFINITY;
   var minR = Number.POSITIVE_INFINITY;
-  for (var i = 0; i < hist[coin].length; i++) {
-    r[i] = hist[coin][i] / hist[rel][i];
+  for (var i = 0; i < hist[which].length; i++) {
+    r[i] = hist[which][i];
     maxR = Math.max(maxR, r[i]);
     minR = Math.min(minR, r[i]);
   }
-  hist['_'] = r;
-  hist['_hi'] = maxR;
-  hist['_lo'] = minR;
+  return [r, maxR, minR];
+}
+
+function prepareData() {
+  if (hist[coin] === undefined || hist[rel] === undefined) return;
+  var [r, maxR, minR] = prepareLine(coin);
+  hist['_1'] = r;
+  hist['_hi1'] = maxR;
+  hist['_lo1'] = minR;
+  [r, maxR, minR] = prepareLine(rel);
+  hist['_2'] = r;
+  hist['_hi2'] = maxR;
+  hist['_lo2'] = minR;
   tryDraw();
 }
 
 function tryDraw(barPos) {
-  barPos = typeof(barPos) != 'undefined' ? barPos : null;
-  var n = hist['_'].length;
+  barPos = typeof(barPos) == 'number' ? barPos : null;
+  var n = hist['_1'].length;
   ctx.canvas.width = chart.clientWidth;
   ctx.canvas.height = chart.clientHeight;
-  var hScale = chart.clientWidth / n;
-  var vScale = chart.clientHeight / (hist['_hi'] - hist['_lo']);
 
   ctx.font = '32px monospace';
   ctx.fillStyle = barPos === null ? 'red' : 'pink';
-  ctx.textBaseline = 'top';
-  ctx.fillText(('' + hist['_hi']).substring(0, 5), 0, 0);
-  ctx.textBaseline = 'bottom';
-  ctx.fillText(('' + hist['_lo']).substring(0, 5), 0, ctx.canvas.height);
+  for (let z = 1; z <= 2; z++) {
+    var textPos = (z - 1) * ctx.canvas.width;
+    ctx.textAlign = z == 1 ? 'left' : 'right';
+    ctx.textBaseline = 'top';
+    ctx.fillText(('' + hist['_hi' + z]).substring(0, 5), textPos, 0);
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(('' + hist['_lo' + z]).substring(0, 5), textPos, ctx.canvas.height);
+  }
   var vertLines = curInterval == '3m' ? 12 : 10;
   for (var i = 1; i < vertLines; i++) {
     ctx.strokeStyle = (i % 2) ? '#cfc' : '#ccf';
@@ -156,12 +165,16 @@ function tryDraw(barPos) {
     ctx.lineTo(x, chart.clientHeight);
     ctx.stroke();
   }
-  ctx.strokeStyle = '#000';
-  for (var i = 1; i < n; i++) {
-    ctx.beginPath();
-    ctx.moveTo(Math.round((i-1) * hScale), Math.round((hist['_hi'] - hist['_'][i-1]) * vScale));
-    ctx.lineTo(Math.round(i * hScale), Math.round((hist['_hi'] - hist['_'][i]) * vScale));
-    ctx.stroke();
+  for (let z = 1; z <= 2; z++) {
+    ctx.strokeStyle = z == 1 ? 'black' : 'orange';
+    var hScale = chart.clientWidth / n;
+    var vScale = chart.clientHeight / (hist['_hi'+z] - hist['_lo'+z]);
+    for (var i = 1; i < n; i++) {
+      ctx.beginPath();
+      ctx.moveTo(Math.round((i-1) * hScale), Math.round((hist['_hi'+z] - hist['_'+z][i-1]) * vScale));
+      ctx.lineTo(Math.round(i * hScale), Math.round((hist['_hi'+z] - hist['_'+z][i]) * vScale));
+      ctx.stroke();
+    }
   }
   if (barPos !== null) {
     ctx.lineWidth = 1;
@@ -174,8 +187,11 @@ function tryDraw(barPos) {
     ctx.moveTo(0, barPos);
     ctx.lineTo(chart.clientWidth, barPos);
     ctx.stroke();
-    var linePrice = hist['_hi'] - (hist['_hi'] - hist['_lo']) * barPos / chart.clientHeight;
-    ctx.fillText(('' + linePrice).substring(0, 5), 0, barPos);
+    for (let z = 1; z <= 2; z++) {
+      var linePrice = hist['_hi'+z] - (hist['_hi'+z] - hist['_lo'+z]) * barPos / chart.clientHeight;
+      ctx.textAlign = z == 1 ? 'left' : 'right';
+      ctx.fillText(('' + linePrice).substring(0, 5), z==1 ? 0 : ctx.canvas.width, barPos);
+    }
   }
 }
 
