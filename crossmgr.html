@@ -13,6 +13,7 @@
 <h1 id="curprice">...</h1>
 <canvas id="chart" onclick="drawLine()"></canvas>
 <br/>
+<button onclick="updateHist('1m')">8 hours</button>
 <button onclick="updateHist('3m')">1 day</button>
 <button onclick="updateHist('15m')">5 days</button>
 <button onclick="updateHist('1h')">20 days</button>
@@ -156,7 +157,7 @@ function tryDraw(barPos) {
     ctx.textBaseline = 'bottom';
     ctx.fillText(('' + hist['_lo' + z]).substring(0, 5), textPos, ctx.canvas.height);
   }
-  var vertLines = curInterval == '3m' ? 12 : 10;
+  var vertLines = curInterval == '3m' ? 12 : (curInterval == '1m' ? 8 : 10);
   for (var i = 1; i < vertLines; i++) {
     ctx.strokeStyle = (i % 2) ? '#cfc' : '#ccf';
     ctx.beginPath();
